@@ -56,6 +56,7 @@ import cat.jordi.wakker.dades.Ranquing
 import cat.jordi.wakker.dades.PeriodeEndoll
 import cat.jordi.wakker.dades.PropostaMoure
 import cat.jordi.wakker.endolls.CredencialsDolentes
+import cat.jordi.wakker.endolls.TapoTpap
 import cat.jordi.wakker.endolls.DescobrimentTapo
 import cat.jordi.wakker.endolls.EndollTrobat
 import cat.jordi.wakker.endolls.ErrorEndoll
@@ -284,6 +285,9 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     /** Les lectures dels últims dos minuts (instant, W sense la línia), per mesurar els salts. */
     private val viu = ArrayDeque<Pair<Long, Double>>()
 
+    /** El mateix, de la línia de la pinça 2: el salt de 20 segons també s'hi mira (1.4.1). */
+    private val viuLinia = ArrayDeque<Pair<Long, Double>>()
+
     // ---------- Actualitzacions ----------
     var versioNova by mutableStateOf<VersioNova?>(null)
         private set
@@ -422,6 +426,8 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
                         val resta = resta(l)
                         viu.addLast(ara to resta)
                         while (viu.isNotEmpty() && viu.first().first < ara - 120_000) viu.removeFirst()
+                        if (config.teLinia) l.linia?.let { viuLinia.addLast(ara to it.w.coerceAtLeast(0.0)) }
+                        while (viuLinia.isNotEmpty() && viuLinia.first().first < ara - 120_000) viuLinia.removeFirst()
                         if (pantalla == Pantalla.ESPERA && l.origen == Origen.LOCAL) miraBaixada(ara)
                         // Amb l'app oberta, el consum inesperat es mira cada minut
                         if (ara - comprovat > 60_000) {
@@ -925,7 +931,7 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     // ---------- Ensenyar d'inici a fi i què hi ha encès (maqueta 21) ----------
 
     /** L'aparell que s'està ensenyant d'inici a fi: des de quan, fins a quan (null: encara és engegat) i la base de la casa. */
-    data class SessioEnMarxa(val aparell: Aparell, val desDe: Long, val finsA: Long?, val base: Double?)
+    data class SessioEnMarxa(val aparell: Aparell, val desDe: Long, val finsA: Long?, val base: Double?, val baseLinia: Double? = null)
 
     var sessio by mutableStateOf<SessioEnMarxa?>(null)
         private set
@@ -941,7 +947,7 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     private fun llegeixSessio(llista: List<Aparell> = aparells) {
         val c = config
         sessio = llista.firstOrNull { it.id == c.sessioAparell }?.let {
-            SessioEnMarxa(it, c.sessioInici, c.sessioFi.takeIf { f -> f > 0 }, c.sessioBase.takeIf { b -> b >= 0 })
+            SessioEnMarxa(it, c.sessioInici, c.sessioFi.takeIf { f -> f > 0 }, c.sessioBase.takeIf { b -> b >= 0 }, c.sessioBaseLinia.takeIf { b -> b >= 0 })
         }
     }
 
@@ -966,10 +972,9 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
                     // Un aparell nou, des de «Tots els aparells…» → «Afegeix-ne un de nou»
                     val id = if (a.id == 0L) repo.afegeixAparell(a) else a.id
                     repo.comencaSessio(id, desDe ?: (ara / 1000))
-                    if (config.sessioBase < 0) {
-                        val linia = config.teLinia && a.linia && !a.nom.equals(config.nomLinia, ignoreCase = true)
-                        (if (linia) liniaAra else viuAbans)?.let { config.sessioBase = it }
-                    }
+                    // Sense els minuts d'abans, la base de les lectures dels últims segons (de les dues pinces)
+                    if (config.sessioBase < 0) viuAbans?.let { config.sessioBase = it }
+                    if (config.teLinia && config.sessioBaseLinia < 0) liniaAra?.let { config.sessioBaseLinia = it.coerceAtLeast(0.0) }
                 }
                 refrescaAra()
                 llegeixSessio()
@@ -983,10 +988,11 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     /** El que l'aparell que s'ensenya posa ara per sobre de la base de la casa (W), si se sap. */
     fun wSessio(l: Lectura?): Double? {
         val s = sessio ?: return null
-        val base = s.base ?: return null
         l ?: return null
-        val linia = config.teLinia && s.aparell.linia && !s.aparell.nom.equals(config.nomLinia, ignoreCase = true)
-        return ((if (linia) l.linia?.w ?: 0.0 else resta(l)) - base).coerceAtLeast(0.0)
+        // On es veu més: a la resta de la casa o a la pinça 2 (1.4.1)
+        val casa = s.base?.let { resta(l) - it }
+        val linia = if (config.teLinia) s.baseLinia?.let { b -> l.linia?.w?.let { it - b } } else null
+        return listOfNotNull(casa, linia).maxOrNull()?.coerceAtLeast(0.0)
     }
 
     /** L'estona acabada que es revisa abans de desar-la, i si s'està buscant. */
@@ -1174,8 +1180,8 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
         refrescaAra()
     }
 
-    private fun medianaDes(desDe: Long, finsA: Long = Long.MAX_VALUE) =
-        viu.filter { it.first in desDe..finsA }.map { it.second }.takeIf { it.size >= 2 }?.let(::mediana)
+    private fun medianaDes(desDe: Long, finsA: Long = Long.MAX_VALUE, cua: ArrayDeque<Pair<Long, Double>> = viu) =
+        cua.filter { it.first in desDe..finsA }.map { it.second }.takeIf { it.size >= 2 }?.let(::mediana)
 
     /**
      * L'usuari diu que acaba d'encendre (o apagar) un aparell. Es compara la potència dels 10 segons d'abans
@@ -1185,6 +1191,7 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
         if (mesurant != null) return
         val ara = System.currentTimeMillis()
         val abans = medianaDes(ara - 10_000)
+        val abansLinia = medianaDes(ara - 10_000, cua = viuLinia)
         missatgeDe = aparell.id
         if (abans == null) {
             missatgeEntrena = TextRecurs(R.string.vm_entrena_poques_lectures)
@@ -1195,14 +1202,19 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
         viewModelScope.launch {
             delay(28_000)
             val despres = medianaDes(System.currentTimeMillis() - 8_000)
-            val salt = if (despres == null) null else if (encen) despres - abans else abans - despres
+            val saltCasa = if (despres == null) null else if (encen) despres - abans else abans - despres
+            // A la pinça 2 també (1.4.1): el salt és on s'ha vist més gran, i si és allà, l'aparell hi passa
+            val despresLinia = medianaDes(System.currentTimeMillis() - 8_000, cua = viuLinia)
+            val saltLinia = if (abansLinia == null || despresLinia == null) null else if (encen) despresLinia - abansLinia else abansLinia - despresLinia
+            val aLaLinia = saltLinia != null && saltLinia > (saltCasa ?: Double.NEGATIVE_INFINITY)
+            val salt = if (aLaLinia) saltLinia else saltCasa
             missatgeEntrena = when {
                 salt == null -> TextRecurs(R.string.vm_entrena_no_arribo)
                 salt < 15 -> TextRecurs(R.string.vm_entrena_cap_canvi, num(salt))
                 else -> {
                     // Si es va encendre fa més d'un dia, segurament no es va marcar quan es va apagar: no se'n sap la durada
                     val durada = if (encen) null else encesos[aparell.id]?.let { (ara - it) / 1000 }?.takeIf { it <= 24 * 3600 }
-                    val d = withContext(Dispatchers.IO) { repo.desaMostra(aparell.id, salt, durada) }
+                    val d = withContext(Dispatchers.IO) { repo.desaMostra(aparell.id, salt, durada, if (aLaLinia) 1 else 0) }
                     // Desfer-ho torna l'aparell a com estava a Entrena (encès o apagat)
                     val abans = encesos
                     desfer = AvisDesfer(TextRecurs(R.string.desfer_directe, aparell.nom, num(salt)), d) { encesos = abans }
@@ -1383,6 +1395,7 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
                 }
             }.onFailure { e ->
                 missatgeEndolls = when {
+                    e is TapoTpap -> TextRecurs(R.string.endolls_tpap)
                     e is CredencialsDolentes || (e is ErrorEndoll && e.credencials) -> TextRecurs(R.string.endolls_credencials)
                     e is ErrorEndoll && e.codi == -1002 -> TextRecurs(R.string.endolls_sense_mesura)
                     else -> TextRecurs(R.string.endolls_no_arribo, net)

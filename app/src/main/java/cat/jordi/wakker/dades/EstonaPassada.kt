@@ -9,6 +9,8 @@ import kotlin.math.max
  */
 data class TramPassat(
     val ts: Long, val fi: Long, val minuts: Int, val puja: Double, val baixa: Double, val kwh: Double, val exces: List<Double>,
+    /** On s'ha vist: 0, la resta de la casa; 1, la línia de la pinça 2. */
+    val canal: Int = 0,
 ) {
     /** El que passava de la base de mitjana (la mediana, W): és el que s'ensenya, i amb què es comparen els trams. */
     val w get() = mediana(exces)

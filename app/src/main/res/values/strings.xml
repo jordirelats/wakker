@@ -1477,4 +1477,5 @@
     <string name="tria_quin">Quin aparell?</string>
     <string name="tria_nou_text_curt">el tipus i el nom</string>
     <string name="tria_afegeix_curt">Afegeix-lo</string>
+    <string name="endolls_tpap">Aquest Tapo té el firmware nou (1.4 o més) i només deixa entrar Wakker si ho permets. A l\'app de Tapo: Jo → Serveis de tercers → activa «Compatibilitat amb tercers». Espera mig minut i torna-ho a provar.</string>
 </resources>

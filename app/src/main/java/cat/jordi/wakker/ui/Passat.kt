@@ -61,7 +61,9 @@ fun PantallaPassat(vm: WakkerViewModel) {
     var fa by rememberSaveable { mutableIntStateOf(1) }
     var de by rememberSaveable { mutableStateOf<Int?>(null) }
     var fins by rememberSaveable { mutableStateOf<Int?>(null) }
-    val aparell = vm.aparellsAEntrenar.firstOrNull { it.id == aparellId }
+    // També els de la pinça 2 (1.4.1)
+    val perEnsenyar = (vm.aparellsAEntrenar + vm.aparellsLinia).distinctBy { it.id }
+    val aparell = perEnsenyar.firstOrNull { it.id == aparellId }
     val estona = vm.estona
     // Enrere des del resultat torna al formulari
     BackHandler(enabled = estona != null) { vm.oblidaEstona() }
@@ -89,6 +91,7 @@ private fun Formulari(
     fa: Int, posaFa: (Int) -> Unit, de: Int?, posaDe: (Int) -> Unit, fins: Int?, posaFins: (Int) -> Unit,
 ) {
     val context = LocalContext.current
+    val perEnsenyar = (vm.aparellsAEntrenar + vm.aparellsLinia).distinctBy { it.id }
     fun rellotge(ara: Int?, perDefecte: Int, desa: (Int) -> Unit) {
         val m = ara ?: perDefecte
         TimePickerDialog(context, { _, h, min -> desa(h * 60 + min) }, m / 60, m % 60, true).show()
@@ -96,9 +99,9 @@ private fun Formulari(
 
     Targeta {
         Text(stringResource(R.string.passat_quin_aparell), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        if (vm.aparellsAEntrenar.isEmpty()) Nota(stringResource(R.string.entrena_primer_afegeix))
+        if (perEnsenyar.isEmpty()) Nota(stringResource(R.string.entrena_primer_afegeix))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            vm.aparellsAEntrenar.forEach { a -> FilterChip(a.id == aparellId, { triaAparell(a.id) }, label = { Text(a.nom) }) }
+            perEnsenyar.forEach { a -> FilterChip(a.id == aparellId, { triaAparell(a.id) }, label = { Text(a.nom) }) }
         }
         Text(stringResource(R.string.passat_quin_dia), Modifier.padding(top = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,7 +172,8 @@ private fun Resultat(vm: WakkerViewModel, aparell: Aparell, estona: Estona) {
                 Nota(stringResource(R.string.passat_cap_salt), Modifier.padding(top = 6.dp))
             }
             else -> {
-                GraficaEstona(estona, vm.config.teLinia, triats.toSet())
+                // Amb trams a la pinça 2, la gràfica és la del total (si no, no s'hi veurien)
+                GraficaEstona(estona, vm.config.teLinia && trams.none { it.canal == 1 }, triats.toSet())
                 Text(pluralStringResource(R.plurals.passat_trobats, trams.size, trams.size), Modifier.padding(top = 6.dp), fontSize = 13.sp)
                 val proposats = EstonaPassada.proposats(trams)
                 trams.forEachIndexed { i, t ->
@@ -180,10 +184,14 @@ private fun Resultat(vm: WakkerViewModel, aparell: Aparell, estona: Estona) {
                     ) {
                         Checkbox(marcat, null)
                         Column(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                            Text(
-                                stringResource(R.string.passat_tram, horaMinut(t.ts), horaMinut(t.fi), "${num(t.w / 1000, 1)} kW"),
-                                fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    stringResource(R.string.passat_tram, horaMinut(t.ts), horaMinut(t.fi), "${num(t.w / 1000, 1)} kW"),
+                                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                )
+                                // On s'ha vist (1.4.1): els de la pinça 2 també s'hi poden marcar
+                                if (t.canal == 1) Etiqueta(vm.config.nomLinia)
+                            }
                             Text(
                                 stringResource(R.string.passat_tram_detall, t.minuts, num(t.kwh, 2)) +
                                     if (i in proposats) "" else stringResource(R.string.passat_tram_petit),

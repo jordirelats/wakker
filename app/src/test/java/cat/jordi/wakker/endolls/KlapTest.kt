@@ -69,5 +69,17 @@ class KlapTest {
         assertNull(DescobrimentTapo.llegeix(json.replace("SMART.TAPOPLUG", "SMART.TAPOBULB"), "192.168.1.23"))
     }
 
+    @Test
+    fun unTapoDeFirmwareNouParlaTpap() {
+        // Un P110 amb el firmware 1.4 i la compatibilitat amb tercers apagada (la resposta del crate tapo): no és KLAP, però
+        // la cerca l'ha de trobar igualment per poder dir què cal fer (1.4.1)
+        val json = """{"result":{"device_type":"SMART.TAPOPLUG","device_model":"P110(UK)","mac":"AA-BB-CC-DD-EE-02",
+            "mgt_encrypt_schm":{"encrypt_type":"TPAP","http_port":80,"is_support_https":false,"lv":2},
+            "tpap":{"tls":0,"dac":0,"noc":0,"pake":[2],"port":80}},"error_code":0}"""
+        val t = DescobrimentTapo.llegeix(json, "192.168.1.24")!!
+        assertTrue(t.tpap)
+        assertFalse(t.klap)
+    }
+
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 }

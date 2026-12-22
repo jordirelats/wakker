@@ -178,7 +178,7 @@ private fun EnsenyaLiTu(vm: WakkerViewModel, directe: Boolean, canviaDirecte: ()
             FilaEnsenya(Icons.Outlined.PowerSettingsNew, stringResource(R.string.ensenya_salt), stringResource(R.string.ensenya_salt_text), true, obert = directe, onClick = canviaDirecte)
             if (directe) EnDirecte(vm)
             FilaEnsenya(Icons.Outlined.Schedule, stringResource(R.string.ensenya_ja), stringResource(R.string.ensenya_ja_text), !hiHaSessio && candidats.isNotEmpty()) { triant = "ja" }
-            FilaEnsenya(Icons.Outlined.History, stringResource(R.string.perfer_estona), stringResource(R.string.ensenya_estona_text), vm.aparellsAEntrenar.isNotEmpty()) {
+            FilaEnsenya(Icons.Outlined.History, stringResource(R.string.perfer_estona), stringResource(R.string.ensenya_estona_text), candidats.isNotEmpty()) {
                 vm.oblidaEstona()
                 vm.pantalla = Pantalla.PASSAT
             }
@@ -233,9 +233,9 @@ private fun EnDirecte(vm: WakkerViewModel) {
             vm.missatgeEntrena?.let { Text(it.text(), Modifier.padding(top = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Primari) }
         }
         // Només s'entrenen els que engega l'usuari: els que estan sempre encesos o s'engeguen sols, no cal
-        val perEntrenar = vm.aparellsAEntrenar.filter { it.funciona == Funcionament.JO }
+        val perEntrenar = (vm.aparellsAEntrenar + vm.aparellsLinia).distinctBy { it.id }.filter { it.funciona == Funcionament.JO }
         if (vm.aparells.isEmpty()) Nota(stringResource(R.string.entrena_primer_afegeix), Modifier.padding(top = 8.dp))
-        perEntrenar.forEach { a -> FilaEntrena(vm, a, vm.referencies[a.id]) }
+        perEntrenar.forEach { a -> FilaEntrena(vm, a, vm.referencies[a.id] ?: vm.referenciesLinia[a.id]) }
         if (vm.aparells.any { it.funciona != Funcionament.JO }) Nota(stringResource(R.string.entrena_nota_sense_entrenar), Modifier.padding(top = 8.dp))
         Nota(stringResource(R.string.entrena_nota_casa), Modifier.padding(top = 8.dp))
     }

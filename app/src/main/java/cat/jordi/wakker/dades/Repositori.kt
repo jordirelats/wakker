@@ -1044,7 +1044,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             d.repetit?.let { bd.responRepetit(it, EstatPregunta.PENDENT, null) }
             d.aparellAbans?.let { abans ->
                 existeixen[abans.id]?.let { ara ->
-                    bd.desaAparell(ara.copy(funciona = abans.funciona, potenciaW = abans.potenciaW, kwhAny = abans.kwhAny, esperaW = abans.esperaW))
+                    bd.desaAparell(ara.copy(funciona = abans.funciona, potenciaW = abans.potenciaW, kwhAny = abans.kwhAny, esperaW = abans.esperaW, linia = abans.linia))
                 }
             }
             d.aparellNou?.let {
@@ -1210,7 +1210,8 @@ class Repositori(val config: Config, private val bd: BaseDades) {
 
     /** Els aparells que poden ser una vegada: els de la resta de la casa, o els de la línia si és d'abans de la pinça 2. */
     private fun candidatsDe(v: Vegada): List<Aparell> = when {
-        v.canal == 1 -> aparellsLinia()
+        // A la pinça 2, primer els seus; també els altres, que potser hi són i encara no s'ha dit (1.4.1)
+        v.canal == 1 -> aparellsLinia() + aparellsAEntrenar()
         abansDeLaLinia(v, iniciLinia()) -> aparellsAEntrenar() + aparellsLinia()
         else -> aparellsAEntrenar()
     }
@@ -1222,8 +1223,10 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     fun senseNom(quants: Int = 3): SenseNom {
         val desDe = ara() - 7 * 86400
         val finsA = ara() + 60
-        val sense = bd.vegades(desDe, finsA).filter { it.canal == 0 && it.aparellId == null }
-        val kwh = sense.sumOf { it.kwh * part(it, desDe, finsA) }
+        val totes = bd.vegades(desDe, finsA).filter { it.aparellId == null }
+        val kwh = totes.filter { it.canal == 0 }.sumOf { it.kwh * part(it, desDe, finsA) }
+        // També les de la pinça 2 (1.4.1): si no, el que s'hi engega i no és de cap aparell dit no es pregunta mai
+        val sense = totes.filter { it.canal == 0 || config.teLinia }
         val total = bd.kwhEntre(desDe, finsA)
         val ignorades = config.senseNomIgnorades
         val p = Preus(desDe, finsA)
@@ -1240,7 +1243,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             val sola = if (noEndoll.isEmpty()) null else assigna(v, candidatsDe(v), refs, emptyList()).first?.takeIf { it in noEndoll }
             VegadaSenseNom(
                 v, eurosDe(v, v.ts, v.fi + 60, p), endevina(v.w, candidats, refs, candidats.size, v.minuts.toDouble(), v.forma),
-                bd.minutsW(linia = false, v.ts - 15 * 60, v.fi + 16 * 60).map { it.ts to it.w },
+                bd.minutsW(linia = v.canal == 1, v.ts - 15 * 60, v.fi + 16 * 60).map { it.ts to it.w },
                 tots.firstOrNull { it.id == sola },
             )
         }
@@ -1260,8 +1263,9 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             bd.desaMostra(aparellId, v.ts, v.w, v.fi - v.ts + 60, "vegada", interval, v.variacio, v.arrencada)
         } else null
         val etiqueta = bd.desaEtiqueta(Etiqueta(v.canal, v.ts, v.ts, aparellId))
+        val abans = aLaLiniaSiCal(aparellId, v.canal)
         haCanviat()
-        return Desfer(etiquetes = listOf(etiqueta), mostres = listOfNotNull(mostra))
+        return Desfer(etiquetes = listOf(etiqueta), mostres = listOfNotNull(mostra), aparellAbans = abans)
     }
 
     /** «No ho sé»: aquesta vegada ja no es pregunta (se n'oblida al cap d'una setmana, quan ja no surt). */
@@ -1673,13 +1677,15 @@ class Repositori(val config: Config, private val bd: BaseDades) {
      * (maqueta 13).
      */
     @Synchronized
-    fun desaMostra(aparellId: Long, dp: Double, durada: Long?): Desfer {
+    fun desaMostra(aparellId: Long, dp: Double, durada: Long?, canal: Int = 0): Desfer {
         // Un sol «ara»: l'etiqueta i la mostra han de quedar lligades (la mostra comença una durada abans)
         val ara = ara()
         val mostra = bd.desaMostra(aparellId, ara, dp, durada, "directe")
-        val etiqueta = if (durada != null) bd.desaEtiqueta(Etiqueta(0, ara - durada, ara - durada, aparellId)) else null
+        val etiqueta = if (durada != null) bd.desaEtiqueta(Etiqueta(canal, ara - durada, ara - durada, aparellId)) else null
+        // El salt s'ha vist a la pinça 2: l'aparell hi és (1.4.1)
+        val abans = aLaLiniaSiCal(aparellId, canal)
         haCanviat()
-        return Desfer(listOfNotNull(etiqueta), listOf(mostra))
+        return Desfer(listOfNotNull(etiqueta), listOf(mostra), aparellAbans = abans)
     }
 
     /** Torna a començar: fora les mostres i el que l'usuari n'havia dit. */
@@ -1875,9 +1881,11 @@ class Repositori(val config: Config, private val bd: BaseDades) {
         val dins = serie.filter { it.ts in desDe until finsA }
         val aproximada = dins.any { it.aprox }
         val linia = config.teLinia
+        // Els trams de la resta de la casa i, si hi ha la pinça 2, també els d'allà (1.4.1): l'aparell pot ser a qualsevol de les dues
         val trams = if (aproximada) emptyList()
-        else EstonaPassada.trams(dins.map { it.ts to max(it.wTotal - (if (linia) it.wLinia else 0.0), 0.0) })
-        return Estona(desDe, finsA, serie, trams, aproximada)
+        else EstonaPassada.trams(dins.map { it.ts to max(it.wTotal - (if (linia) it.wLinia else 0.0), 0.0) }) +
+            (if (linia) EstonaPassada.trams(dins.map { it.ts to max(it.wLinia, 0.0) }).map { it.copy(canal = 1) } else emptyList())
+        return Estona(desDe, finsA, serie, trams.sortedBy { it.ts }, aproximada)
     }
 
     /**
@@ -1903,11 +1911,14 @@ class Repositori(val config: Config, private val bd: BaseDades) {
                 if (!bd.teMostra(aparellId, t.ts, "passat")) mostres += bd.desaMostra(aparellId, t.ts, puja, durada, "passat")
                 if (!bd.teMostra(aparellId, t.fi, "passat")) mostres += bd.desaMostra(aparellId, t.fi, baixa, durada, "passat")
             }
-            // Aquesta estona és d'aquest aparell: el seu consum hi va (maqueta 13)
-            etiquetes += bd.desaEtiqueta(Etiqueta(0, t.ts, t.fi + 59, aparellId))
+            // Aquesta estona és d'aquest aparell: el seu consum hi va (maqueta 13), a la pinça on s'ha vist
+            etiquetes += bd.desaEtiqueta(Etiqueta(t.canal, t.ts, t.fi + 59, aparellId))
         }
+        // Si la major part era a la pinça 2, l'aparell hi és (1.4.1)
+        val canal = trams.groupBy { it.canal }.maxByOrNull { (_, l) -> l.sumOf { it.kwh } }?.key ?: 0
+        val abans = aLaLiniaSiCal(aparellId, canal)
         haCanviat()
-        return Desfer(etiquetes, mostres)
+        return Desfer(etiquetes, mostres, aparellAbans = abans)
     }
 
     // ---------- Ensenyar d'inici a fi (maqueta 21) ----------
@@ -1916,19 +1927,35 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     private fun canalDe(a: Aparell) = if (aLaLinia(a)) 1 else 0
 
     /**
+     * Ensenyant-lo, l'aparell ha sortit a la línia de la pinça 2 ([canal] 1): hi passa, perquè a la resta de la casa no se'l
+     * buscaria (1.4.1). Mai no se'n treu sol: el que s'hagi vist a la resta pot ser d'abans de posar-hi la pinça. Torna
+     * l'aparell d'abans si l'ha canviat (per desfer-ho).
+     */
+    private fun aLaLiniaSiCal(aparellId: Long, canal: Int): Aparell? {
+        if (canal != 1 || !config.teLinia) return null
+        val a = bd.aparells().firstOrNull { it.id == aparellId } ?: return null
+        if (a.linia || a.funciona == Funcionament.SEMPRE || esLinia(a)) return null
+        bd.desaAparell(a.copy(linia = true))
+        haCanviat()
+        return a
+    }
+
+    /**
      * Comença a ensenyar un aparell d'inici a fi: «Ara l'engego» (ara) o «Ja està engegat» ([desDe], abans). La base de la
      * casa és la mediana de la mitja hora d'abans, si ja hi ha els minuts (si no, -1, i la pantalla fa servir les lectures).
      */
     fun comencaSessio(aparellId: Long, desDe: Long) {
         val a = bd.aparells().firstOrNull { it.id == aparellId } ?: return
         // No pot començar dins d'una estona d'inici a fi ja desada del mateix canal: els minuts serien de dues alhora
-        val inici = bd.etiquetes().filter { it.sessio != null && !it.no && it.canal == canalDe(a) && it.finsA >= desDe && it.desDe <= ara() }
+        val inici = bd.etiquetes().filter { it.sessio != null && !it.no && it.finsA >= desDe && it.desDe <= ara() }
             .maxOfOrNull { it.finsA + 1 }?.let { maxOf(it, desDe) } ?: desDe
-        val abans = bd.minutsW(canalDe(a) == 1, inici - Sessio.ABANS, inici)
+        // La base de les dues pinces: l'aparell pot ser a qualsevol de les dues, encara que no s'hagi dit (1.4.1)
+        fun base(linia: Boolean) = bd.minutsW(linia, inici - Sessio.ABANS, inici).let { m -> if (m.size >= 5) mediana(m.map { it.w }) else -1.0 }
         config.sessioAparell = aparellId
         config.sessioInici = inici
         config.sessioFi = 0
-        config.sessioBase = if (abans.size >= 5) mediana(abans.map { it.w }) else -1.0
+        config.sessioBase = base(false)
+        config.sessioBaseLinia = if (config.teLinia) base(true) else -1.0
     }
 
     /** «L'he apagat»: l'estona acaba ara (o a [finsA]) i queda per revisar. */
@@ -1942,6 +1969,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
         config.sessioInici = 0
         config.sessioFi = 0
         config.sessioBase = -1.0
+        config.sessioBaseLinia = -1.0
     }
 
     /**
@@ -1952,8 +1980,15 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     fun estonaSessio(): EstonaSessio? {
         val a = bd.aparells().firstOrNull { it.id == config.sessioAparell } ?: return null
         val fi = config.sessioFi.takeIf { it > 0 } ?: return null
-        val canal = canalDe(a)
         val desDe = config.sessioInici / 60 * 60
+        // A les dues pinces: l'aparell és on s'ha vist més (1.4.1). Abans només es mirava on deia l'aparell, i el que era a la
+        // pinça 2 sense haver-ho dit no sortia
+        val canals = if (config.teLinia) listOf(canalDe(a), 1 - canalDe(a)) else listOf(0)
+        return canals.map { estonaSessio(a, it, desDe, fi) }
+            .maxByOrNull { e -> e.firma(e.alienes)?.vegada?.kwh ?: -1.0 }
+    }
+
+    private fun estonaSessio(a: Aparell, canal: Int, desDe: Long, fi: Long): EstonaSessio {
         val linia = canal == 1
         val abans = bd.minutsW(linia, desDe - Sessio.ABANS, desDe)
         val dins = bd.minutsW(linia, desDe, fi)
@@ -1963,7 +1998,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
         val aproximada = serie.any { it.ts >= desDe && it.aprox } || dins.size < esperats * 0.8
         val base = Sessio.base(abans, dins)
         val nivell = Sessio.nivell(dins, base)
-        val r = (if (linia) referenciesLinia() else referencies())[a.id]
+        val r = (referencies() + referenciesLinia())[a.id]
         val limit = maxOf(a.wTipic * 1.3, (r?.max ?: 0.0) * 1.15)
         val vegades = bd.vegades(desDe, fi).filter { it.canal == canal }
         // El que ja anava de més d'un quart d'hora abans no és seu (per defecte): el cotxe que carregava
@@ -1989,9 +2024,10 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             )
             // Desfer-ho torna l'estona a «per revisar»
             val estona = SessioDesada(e.aparellId, config.sessioInici, config.sessioFi, config.sessioBase)
+            val abans = aLaLiniaSiCal(e.aparellId, e.canal)
             oblidaSessio()
             haCanviat()
-            Desfer(listOf(id), listOf(mostra), sessio = estona)
+            Desfer(listOf(id), listOf(mostra), sessio = estona, aparellAbans = abans)
         }
         // Fora del bloqueig del repositori: buscar les vegades de nou pot trigar
         rebusca(listOf(etiqueta))
@@ -2033,6 +2069,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
         val files = mutableListOf<FilaMarca>()
         val etiquetes = mutableListOf<Long>()
         val mostres = mutableListOf<Long>()
+        val abansAparells = mutableListOf<Aparell>()
         val refs = referencies() + referenciesLinia()
         synchronized(this) {
             // Primer els que ja quadren, perquè no s'emportin una cosa sense nom que és d'un altre
@@ -2046,10 +2083,12 @@ class Repositori(val config: Config, private val bd: BaseDades) {
                 } else pendents += a
             }
             for (a in pendents) {
-                val canal = canalDe(a)
-                val sense = ences.filter {
+                // Primer on diu l'aparell; si allà no hi ha res sense nom, a l'altra pinça (1.4.1)
+                fun senseNom(canal: Int) = ences.filter {
                     it.canal == canal && it !in usades && (it.tipus == TipusEnces.SENSE_IDENTIFICAR || it.tipus == TipusEnces.NOU)
                 }.minByOrNull { distancia(it.w, it.vegada?.minuts?.toDouble(), it.vegada?.forma, a, refs[a.id]) }
+                val sense = senseNom(canalDe(a)) ?: if (config.teLinia) senseNom(1 - canalDe(a)) else null
+                val canal = sense?.canal ?: canalDe(a)
                 if (sense == null || a.funciona == Funcionament.SEMPRE) {
                     files += FilaMarca(a, EstatMarca.NO_VIST)
                     continue
@@ -2059,12 +2098,13 @@ class Repositori(val config: Config, private val bd: BaseDades) {
                 val inici = sense.vegada?.ts ?: (ara - 120)
                 etiquetes += bd.desaEtiqueta(Etiqueta(canal, inici, inici, a.id))
                 mostres += bd.desaMostra(a.id, inici, sense.w, null, "marca")
+                aLaLiniaSiCal(a.id, canal)?.let { abansAparells += it }
                 files += FilaMarca(a, EstatMarca.ERA_SENSE_NOM, sense.w)
             }
             if (etiquetes.isNotEmpty()) haCanviat()
         }
         if (etiquetes.isNotEmpty()) reassignaVegades()
-        return files to (if (etiquetes.isEmpty()) null else Desfer(etiquetes, mostres))
+        return files to (if (etiquetes.isEmpty()) null else Desfer(etiquetes, mostres, aparellAbans = abansAparells.firstOrNull()))
     }
 
     // ---------- Els endolls amb mesura (maqueta 19) ----------

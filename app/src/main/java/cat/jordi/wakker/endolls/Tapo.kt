@@ -140,6 +140,12 @@ internal class SessioTancada : IOException()
 class CredencialsDolentes : IOException("El resum del compte no és el de l'endoll")
 
 /**
+ * Un Tapo de firmware 1.4 o més nou (des de l'octubre del 2025) amb la «Compatibilitat amb tercers» apagada a l'app de Tapo:
+ * parla TPAP (SPAKE2+) en lloc de KLAP i al handshake1 respon 403 (1.4.1). Amb l'opció encesa torna a parlar KLAP.
+ */
+class TapoTpap : IOException("L'endoll parla TPAP: cal la compatibilitat amb tercers a l'app de Tapo")
+
+/**
  * El que l'app necessita d'un endoll, sigui de la marca que sigui: qui és, què marca ara i, si en guarda, l'historial.
  * El Tapo ho fa tot; un Shelly ([ShellyEndoll]) no té historial i les hores se'n fan amb el comptador.
  */
@@ -172,7 +178,11 @@ data class InfoEndoll(
 data class LecturaEndoll(val w: Double, val whAvui: Double?, val ts: Long, val horaLocal: String?, val comptadorWh: Double? = null)
 
 /** Un endoll trobat a la wifi amb el descobriment: l'adreça, el model, la MAC i si parla KLAP (l'únic Tapo que l'app sap). */
-data class EndollTrobat(val host: String, val model: String, val mac: String, val klap: Boolean, val port: Int, val tipus: TipusEndoll = TipusEndoll.TAPO)
+data class EndollTrobat(
+    val host: String, val model: String, val mac: String, val klap: Boolean, val port: Int, val tipus: TipusEndoll = TipusEndoll.TAPO,
+    /** Un Tapo de firmware 1.4 o més nou que parla TPAP: no s'hi pot entrar fins que a l'app de Tapo s'activa «Compatibilitat amb tercers». */
+    val tpap: Boolean = false,
+)
 
 /** La MAC d'un endoll en minúscules i sense separadors («AA-BB-CC-DD-EE-01» → «aabbccddee01»). */
 fun normalitzaMacEndoll(s: String) = s.trim().lowercase().replace(":", "").replace("-", "")
@@ -213,6 +223,7 @@ object Klap {
         val local = ByteArray(16).also(atzar::nextBytes)
         val c1 = post("http://$host/app/handshake1", local, null, tempsMs)
         val cos = llegeixCos(c1, 64)
+        if (c1.responseCode == 403) throw TapoTpap()
         if (c1.responseCode != 200 || cos.size < 48) throw IOException("L'endoll $host respon ${c1.responseCode} al handshake1")
         val remot = cos.copyOfRange(0, 16)
         val hashServidor = cos.copyOfRange(16, 48)
@@ -357,8 +368,9 @@ object DescobrimentTapo {
                 try { s.receive(p) } catch (_: SocketTimeoutException) { continue }
                 if (p.length <= 16) continue
                 val t = runCatching { llegeix(String(buf, 16, p.length - 16, Charsets.UTF_8), p.address.hostAddress ?: "") }.getOrNull() ?: continue
-                // Només els que l'app sap llegir (KLAP v2): un Kasa amb KLAP v1 o un Tapo de firmware vell no s'hi afegirien
-                if (t.klap) trobats.putIfAbsent(t.mac.ifBlank { t.host }, t)
+                // Els que l'app sap llegir (KLAP v2), i els de firmware 1.4 (TPAP): en provar d'afegir-los, l'app diu què cal
+                // fer a l'app de Tapo perquè tornin a parlar KLAP (1.4.1). Un Kasa amb KLAP v1, no
+                if (t.klap || t.tpap) trobats.putIfAbsent(t.mac.ifBlank { t.host }, t)
             }
         }
         return trobats.values.toList()
@@ -373,7 +385,8 @@ object DescobrimentTapo {
         // L'adreça és la d'on ha vingut el datagrama, no la que diu el paquet (python-kasa fa igual)
         val host = ip + if (port != 80) ":$port" else ""
         val klap = esquema?.optString("encrypt_type") == "KLAP" && esquema.optInt("lv") == 2
-        return EndollTrobat(host, r.optString("device_model").substringBefore("("), normalitzaMacEndoll(r.optString("mac")), klap, port)
+        val tpap = esquema?.optString("encrypt_type") == "TPAP" || r.has("tpap")
+        return EndollTrobat(host, r.optString("device_model").substringBefore("("), normalitzaMacEndoll(r.optString("mac")), klap, port, tpap = tpap)
     }
 }
 

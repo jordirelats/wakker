@@ -1261,4 +1261,5 @@
     <string name="tria_quin">Welk apparaat?</string>
     <string name="tria_nou_text_curt">het type en de naam</string>
     <string name="tria_afegeix_curt">Toevoegen</string>
+    <string name="endolls_tpap">Deze Tapo heeft de nieuwe firmware (1.4 of nieuwer) en laat Wakker alleen binnen als je dat toestaat. In de Tapo-app: Ik → Diensten van derden → zet «Compatibiliteit met derden» aan. Wacht een halve minuut en probeer het opnieuw.</string>
 </resources>

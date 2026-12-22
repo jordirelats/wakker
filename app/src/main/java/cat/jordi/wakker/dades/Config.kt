@@ -150,6 +150,9 @@ class Config(context: Context) {
     var sessioBase: Double
         get() = p.getFloat("sessio_base", -1f).toDouble()
         set(v) = p.edit().putFloat("sessio_base", v.toFloat()).apply()
+    var sessioBaseLinia: Double
+        get() = p.getFloat("sessio_base_linia", -1f).toDouble()
+        set(v) = p.edit().putFloat("sessio_base_linia", v.toFloat()).apply()
 
     /**
      * Amb quina manera de trobar-les s'han buscat les vegades desades: si una versió de l'app les troba d'una altra manera

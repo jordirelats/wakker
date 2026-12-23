@@ -430,7 +430,8 @@ fun OpcioAmbAjuda(text: String, ajuda: String?, sota: String? = null, apilat: Bo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    // Sense el pes, un text que salta de línia s'emporta tota l'amplada i la «i» queda amb amplada 0
+                    Text(text, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     if (ajuda != null) {
                         Spacer(Modifier.width(4.dp))
                         Icon(

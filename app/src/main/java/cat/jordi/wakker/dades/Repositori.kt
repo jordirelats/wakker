@@ -9,6 +9,9 @@ import cat.jordi.wakker.endolls.LectorEndoll
 import cat.jordi.wakker.endolls.LecturaEndoll
 import cat.jordi.wakker.endolls.ShellyEndoll
 import cat.jordi.wakker.endolls.Tapo
+import cat.jordi.wakker.endolls.TapoTpap
+import cat.jordi.wakker.endolls.TapoBloquejat
+import cat.jordi.wakker.endolls.CredencialsDolentes
 import cat.jordi.wakker.shelly.Lectura
 import cat.jordi.wakker.shelly.Origen
 import cat.jordi.wakker.shelly.ShellyLocal
@@ -620,7 +623,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             ambEndoll += a.id
         }
         // Un aparell amb endoll que avui només ha gastat l'espera (17 Wh) no surt com a «0,0 kWh»
-        val files = acc.filter { (id, x) -> id !in ambEndoll || x.kwh >= 0.01 }.map { (id, x) ->
+        val files = acc.filter { (id, x) -> id !in ambEndoll || x.kwh >= 0.05 }.map { (id, x) ->
             val a = perId.getValue(id)
             FilaRanquing(a, a.nom, x.kwh, x.euros, x.cops, x.ensenyats, aLaLinia(a), endoll = id in ambEndoll)
         }.toMutableList()
@@ -660,6 +663,9 @@ class Repositori(val config: Config, private val bd: BaseDades) {
                 files.replaceAll { if (it.endoll) it.copy(kwh = it.kwh * f, euros = it.euros * f) else it }
             }
         }
+        // Retallat, un aparell amb endoll pot quedar a zero: no surt el primer de la llista amb «0,0 kWh». El que s'hi treu és
+        // com a molt 0,05 kWh per aparell (el «0,0» de la pantalla)
+        files.removeAll { it.endoll && it.kwh < 0.05 }
         return Ranquing(
             files.sortedByDescending { it.kwh }, sempre + linia + desconegut, sempreNet, sempreEuros, petits, petits * preuResta,
             senseId, senseIdEuros, liniaAltres, liniaAltres * preuLinia, detall, detall * preuResta,
@@ -1242,7 +1248,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
             // Si sense l'endoll l'app l'hauria donada a un d'aquells aparells, es diu
             val sola = if (noEndoll.isEmpty()) null else assigna(v, candidatsDe(v), refs, emptyList()).first?.takeIf { it in noEndoll }
             VegadaSenseNom(
-                v, eurosDe(v, v.ts, v.fi + 60, p), endevina(v.w, candidats, refs, candidats.size, v.minuts.toDouble(), v.forma),
+                v, eurosDe(v, v.ts, v.fi + 60, p), endevina(v.w, candidats, refs, candidats.size, v.minuts.toDouble(), v.forma, nomesSemblants = false),
                 bd.minutsW(linia = v.canal == 1, v.ts - 15 * 60, v.fi + 16 * 60).map { it.ts to it.w },
                 tots.firstOrNull { it.id == sola },
             )
@@ -1855,7 +1861,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
                             abansDeLaLinia(v, iniciLinia) -> casa + linia
                             else -> casa
                         }.filter { a -> nos.none { it.aparellId == a.id && encavalca(v, it) > 0 } }
-                        DesconegutPic(v, e.w, endevina(v.w, candidats, refs, candidats.size, v.minuts.toDouble(), v.forma))
+                        DesconegutPic(v, e.w, endevina(v.w, candidats, refs, candidats.size, v.minuts.toDouble(), v.forma, nomesSemblants = false))
                     }
                     else -> SenseIdentificarPic(e.w)
                 }
@@ -2141,7 +2147,12 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     private fun lector(e: Endoll): LectorEndoll = lectors.getOrPut(e.id) {
         when (e.tipus) {
             TipusEndoll.SHELLY -> ShellyEndoll(e.host, macEsperada = e.mac)
-            TipusEndoll.TAPO -> Tapo(e.host, Klap.deHex(config.tapoResum), macEsperada = e.mac)
+            TipusEndoll.TAPO -> Tapo(
+                e.host, Klap.deHex(config.tapoResum), macEsperada = e.mac,
+                // La que un endoll ja ha rebutjat, no: només la torna a provar l'usuari, en escriure-la
+                sha1Contrasenya = config.tapoTpap.takeIf { it.isNotBlank() && it != config.tapoTpapRebutjat },
+                quanRebutjada = { config.tapoTpapRebutjat = it },
+            )
         }
     }
 
@@ -2152,6 +2163,7 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     fun oblidaSessionsEndolls() {
         lectors.clear()
         fallades.clear()
+        tapoDemanaContrasenya = false
     }
 
     /** Un endoll nou (o el mateix, si ja hi era per la MAC, amb l'adreça nova); torna l'id. */
@@ -2202,6 +2214,14 @@ class Repositori(val config: Config, private val bd: BaseDades) {
      * de les lectures que n'hi ha hagut. Un que no respon no es torna a provar fins al cap d'un minut (de 5, després de tres
      * cops), i es conserva la seva última lectura. Amb [nomesNuvol] (des de fora de casa), només els Shelly, pel núvol de Shelly.
      */
+    /**
+     * Un Tapo no ha deixat entrar amb el compte desat: parla TPAP i no hi ha el sha1 de la contrasenya (un compte posat amb
+     * una versió d'abans, o restaurat d'una còpia), l'ha rebutjat o s'ha bloquejat. La Connexió demana tornar-la a escriure.
+     */
+    @Volatile
+    var tapoDemanaContrasenya = false
+        private set
+
     suspend fun llegeixEndolls(nomesNuvol: Boolean = false): Map<Long, LecturaEndoll> = withContext(Dispatchers.IO) {
         val ara = ara()
         val llista = bd.endolls().filter { llegible(it) && (fallades[it.id]?.first ?: 0) <= ara && (!nomesNuvol || it.tipus == TipusEndoll.SHELLY) }
@@ -2217,7 +2237,9 @@ class Repositori(val config: Config, private val bd: BaseDades) {
     }
 
     private fun llegeix(e: Endoll, nomesNuvol: Boolean): LecturaEndoll? {
-        val local = if (nomesNuvol) null else runCatching { lector(e).lectura() }.getOrNull()
+        val local = if (nomesNuvol) null else runCatching { lector(e).lectura() }
+            .onFailure { if (it is TapoTpap || it is CredencialsDolentes || it is TapoBloquejat) tapoDemanaContrasenya = true }
+            .getOrNull()
         val l = local ?: if (e.tipus == TipusEndoll.SHELLY && config.teNuvol) {
             runCatching { ShellyEndoll.lecturaNuvol(config.servidorNuvol, config.clauNuvol, e.mac) }.getOrNull()
         } else null

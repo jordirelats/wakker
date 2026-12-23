@@ -69,10 +69,12 @@ fun GraficaPotencia(
     serie: List<Punt>, ambLinia: Boolean, limitKw: Double?,
     marques: List<Pair<Long, String>> = emptyList(), pic: Long? = null,
     suavitza: Int = 1, escalaDades: Boolean = false, marcaAra: Boolean = false,
+    /** Encara no s'han llegit les dades: «Carregant…», i no «Encara no hi ha dades». */
+    carregant: Boolean = false,
 ) {
     val mesura = rememberTextMeasurer()
     val context = LocalContext.current
-    val senseDades = stringResource(R.string.grafiques_sense_dades)
+    val senseDades = stringResource(if (carregant) R.string.grafiques_carregant else R.string.grafiques_sense_dades)
     val ara = stringResource(R.string.grafiques_ara)
     val contractats = limitKw?.let { stringResource(R.string.grafiques_contractats, num(it, 2)) }
     val maxPunt = serie.maxByOrNull { it.wTotal }
@@ -87,7 +89,8 @@ fun GraficaPotencia(
     } else serie
     Canvas(Modifier.fillMaxWidth().height(if (escalaDades) 130.dp else 170.dp).semantics { contentDescription = descripcio }) {
         val peu = 18.dp.toPx()
-        val dalt = if (marcaAra) 10.dp.toPx() else 0f
+        // Sense la marca d'«ara», prou marge perquè l'etiqueta de l'eix de dalt no toqui el que hi ha a sobre (amb la lletra gran, ho tocava)
+        val dalt = if (marcaAra) 10.dp.toPx() else 8.dp.toPx()
         val alt = size.height - peu
         if (serie.size < 2) {
             drawText(mesura, senseDades, Offset(0f, alt / 2), EstilEix)

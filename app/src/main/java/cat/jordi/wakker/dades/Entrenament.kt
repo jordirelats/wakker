@@ -154,7 +154,17 @@ class Explicador(referencies: List<Referencia>) {
 fun endevina(
     w: Double, aparells: List<Aparell>, referencies: Map<Long, Referencia>, quants: Int = 2,
     minuts: Double? = null, forma: Forma? = null,
-): List<Aparell> = aparells.sortedBy { a -> distancia(w, minuts, forma, a, referencies[a.id]) }.take(quants)
+    /** Només els que s'hi poden assemblar ([potenciaSemblant]): per a 2,8 kW durant hores, no el televisor perquè és l'únic. */
+    nomesSemblants: Boolean = true,
+): List<Aparell> = aparells
+    .filter { a -> !nomesSemblants || potenciaSemblant(w, a, referencies[a.id]) }
+    .sortedBy { a -> distancia(w, minuts, forma, a, referencies[a.id]) }.take(quants)
+
+/** Si un consum de [w] W pot ser de l'aparell: la potència apresa (o la típica) a menys de ×5, o dins de l'interval après. */
+fun potenciaSemblant(w: Double, a: Aparell, r: Referencia?): Boolean {
+    if (r?.wMin != null && w in r.min..r.max) return true
+    return abs(ln(max(r?.w ?: a.wTipic, 1.0) / max(w, 1.0))) <= ln(5.0)
+}
 
 /**
  * Com s'assembla un consum a un aparell (0: igual): la potència (un interval après la conté sencera), i la durada i la forma

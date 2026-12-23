@@ -57,6 +57,7 @@ fun AraEndolls(vm: WakkerViewModel) {
             if (algunaLectura) stringResource(R.string.mode_ara_estat, files.size) else stringResource(R.string.mode_ara_cap),
             if (algunaLectura) Ok else Desconegut, Modifier.padding(start = 2.dp),
         )
+        AvisContrasenyaTapo(vm)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {

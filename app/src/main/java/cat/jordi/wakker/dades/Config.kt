@@ -57,8 +57,11 @@ class Config(context: Context) {
     private var tarifaText: String? = null
     private var tarifaLlegida: Tarifa? = null
 
-    /** Totes les preferències, per a la còpia de seguretat. */
-    fun totes(): Map<String, Any?> = p.all
+    /**
+     * Totes les preferències, per a la còpia de seguretat. Sense el sha1 de la contrasenya de Tapo: sense sal, es pot
+     * desfer amb taules i la contrasenya pot ser la d'altres llocs. Després de restaurar, un Tapo de firmware 1.4 la demana.
+     */
+    fun totes(): Map<String, Any?> = p.all.filterKeys { it != "tapo_tpap" && it != "tapo_tpap_rebutjat" }
 
     /**
      * Després de tornar a obrir l'app amb una còpia restaurada (1.1.3): la data de la còpia, o "" si no s'ha pogut; null si no
@@ -178,6 +181,22 @@ class Config(context: Context) {
         get() = text("tapo_resum")
         set(v) = desa("tapo_resum", v)
     val teTapo get() = tapoResum.isNotBlank()
+
+    /**
+     * El sha1 de la contrasenya de Tapo (en hexadecimal), per als Tapo de firmware 1.4 que parlen TPAP (1.5.0): el resum de
+     * KLAP no serveix, i la contrasenya no es desa. Buit si l'usuari la va escriure amb una versió d'abans.
+     */
+    var tapoTpap: String
+        get() = text("tapo_tpap")
+        set(v) = desa("tapo_tpap", v)
+
+    /**
+     * El [tapoTpap] que un Tapo ha rebutjat (o amb què s'ha bloquejat): amb l'app tancada no s'hi torna a provar fins que
+     * l'usuari torna a escriure la contrasenya, perquè l'endoll es bloqueja després de massa intents dolents.
+     */
+    var tapoTpapRebutjat: String
+        get() = text("tapo_tpap_rebutjat")
+        set(v) = desa("tapo_tpap_rebutjat", v)
 
     /** L'última vegada que s'ha llegit l'historial dels endolls (s). */
     var endollsMirat: Long

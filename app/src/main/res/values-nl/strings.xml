@@ -1062,7 +1062,7 @@
     <string name="endolls_titol">Stekkers met meting</string>
     <string name="endolls_nota">Een stekker met meting aan een apparaat (een TP-Link Tapo P110 of P115, of een Shelly Plug S) vertelt Wakker wanneer het aanstaat en hoeveel het verbruikt: het apparaat leert zichzelf aan, zonder je iets te vragen. Tapo werkt alleen thuis; Shelly ook via de Shelly-cloud.</string>
     <string name="endolls_cal_compte">Voor een Tapo is het Tapo-account nodig: vul het e-mailadres en het wachtwoord in.</string>
-    <string name="endolls_compte_nota">Een Tapo vraagt om het e-mailadres en wachtwoord van je Tapo-account. Wakker bewaart er alleen een vingerafdruk (een hash) van, niet het wachtwoord; met die vingerafdruk kun je thuis met je Tapo\'s praten, dus bewaar de back-up op een privéplek. In de Tapo-app moet «Compatibiliteit met derden» aanstaan (Ik → Diensten van derden).</string>
+    <string name="endolls_compte_nota">Een Tapo vraagt om het e-mailadres en wachtwoord van je Tapo-account. Wakker bewaart het wachtwoord niet, alleen twee vingerafdrukken (hashes) ervan; daarmee kun je thuis met je Tapo\'s praten, dus bewaar de back-up op een privéplek.</string>
     <!-- %1$s: el correu del compte -->
     <string name="endolls_compte_connectat">Tapo-account gekoppeld: %1$s</string>
     <string name="endolls_correu">E-mail van het Tapo-account</string>
@@ -1077,7 +1077,7 @@
     <string name="endolls_provant">Verbinden met de stekker…</string>
     <!-- %1$s: l'adreça -->
     <string name="endolls_no_arribo">Ik bereik de stekker niet op %1$s</string>
-    <string name="endolls_credencials">De stekker accepteert dit e-mailadres en wachtwoord niet. Controleer ze in de Tapo-app, en of «Compatibiliteit met derden» aanstaat.</string>
+    <string name="endolls_credencials">De stekker accepteert dit e-mailadres en wachtwoord niet. Controleer ze in de Tapo-app. Let op: na te veel foute pogingen blokkeert de stekker zich een tijdje.</string>
     <!-- %1$s: el nom de l'endoll -->
     <string name="endolls_afegit">Stekker «%1$s» toegevoegd</string>
     <string name="endolls_a_quin">Aan welk apparaat?</string>
@@ -1261,5 +1261,14 @@
     <string name="tria_quin">Welk apparaat?</string>
     <string name="tria_nou_text_curt">het type en de naam</string>
     <string name="tria_afegeix_curt">Toevoegen</string>
-    <string name="endolls_tpap">Deze Tapo heeft de nieuwe firmware (1.4 of nieuwer) en laat Wakker alleen binnen als je dat toestaat. In de Tapo-app: Ik → Diensten van derden → zet «Compatibiliteit met derden» aan. Wacht een halve minuut en probeer het opnieuw.</string>
+    <string name="endolls_tpap">Deze Tapo heeft de nieuwe firmware en Wakker moet er op een andere manier in: vul het wachtwoord van je Tapo-account opnieuw in en tik op «Toevoegen».</string>
+    <string name="endolls_bloquejat">De stekker is geblokkeerd na te veel pogingen met een fout wachtwoord. Wacht een halfuur en probeer het opnieuw met het juiste.</string>
+    <string name="endolls_tpap_no_suportat">Deze Tapo vraagt om een manier van inloggen die Wakker nog niet kent. In de Tapo-app: Ik → Diensten van derden → zet «Compatibiliteit met derden» aan, wacht een halve minuut en probeer het opnieuw.</string>
+    <string name="endolls_avis_contrasenya">Een Tapo-stekker laat Wakker niet binnen: vul het wachtwoord van je Tapo-account opnieuw in.</string>
+    <string name="endolls_cal_contrasenya">Een Tapo vraagt om het wachtwoord van %1$s opnieuw.</string>
+    <string name="endolls_escriu_contrasenya">Invullen</string>
+    <string name="grafiques_carregant">Laden…</string>
+    <string name="endolls_desa_compte">Account opslaan</string>
+    <string name="endolls_compte_desat">Tapo-account opgeslagen: de stekkers zijn weer bereikbaar.</string>
+    <string name="endolls_cap_tapo_respon">Geen enkele Tapo reageert nu: probeer het thuis, met de stekkers aangesloten.</string>
 </resources>

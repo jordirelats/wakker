@@ -366,7 +366,7 @@ private fun SeccioConnexio(vm: WakkerViewModel) {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Checkbox(a.linia, null)
-                                    Text(a.nom, fontSize = 14.sp)
+                                    Text(a.nom, Modifier.padding(start = 6.dp), fontSize = 14.sp)
                                 }
                             }
                         }

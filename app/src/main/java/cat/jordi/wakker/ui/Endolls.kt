@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,6 +61,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cat.jordi.wakker.dades.TipusEndoll
+import cat.jordi.wakker.dades.TextRecurs
 import cat.jordi.wakker.R
 import cat.jordi.wakker.dades.Aparell
 import cat.jordi.wakker.dades.DiaEndoll
@@ -76,6 +79,34 @@ import kotlin.math.max
  * se'n desa una empremta; els camps només surten quan calen), els endolls que hi ha i a quin aparell és cadascun, buscar-ne
  * a la wifi i afegir-ne un per l'adreça. Tot es desa sol, sense el «Desa» de sota.
  */
+/** El «Provant…» i el missatge de l'últim intent (afegit, no accepta, no arribo…). */
+@Composable
+private fun MissatgeEndolls(vm: WakkerViewModel, missatge: TextRecurs?) {
+    val context = LocalContext.current
+    if (vm.provantEndoll) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.endolls_provant), fontSize = 12.sp, color = Suau)
+    }
+    missatge?.let { m ->
+        val bo = m.id == R.string.endolls_afegit || m.id == R.string.endolls_compte_desat
+        Text(m.text(context), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = if (bo) Ok else DesconegutText)
+    }
+}
+
+/** A Ara: un Tapo no deixa entrar amb el compte desat (cal tornar a escriure la contrasenya), amb l'enllaç a la Connexió. */
+@Composable
+fun AvisContrasenyaTapo(vm: WakkerViewModel) {
+    if (!vm.tapoDemanaContrasenya || !vm.config.teTapo) return
+    Targeta(color = DesconegutFluix) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.endolls_avis_contrasenya), Modifier.weight(1f), fontSize = 13.sp)
+            Spacer(Modifier.width(8.dp))
+            Enllac(stringResource(R.string.config_connexio)) { vm.obreConnexio() }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
@@ -96,17 +127,19 @@ fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
     // Quan un endoll s'ha afegit, el formulari del compte es tanca i la contrasenya s'oblida; si ha fallat, es queda per tornar-ho a provar
     LaunchedEffect(missatge) {
         when (missatge?.id) {
-            R.string.endolls_afegit -> {
+            R.string.endolls_afegit, R.string.endolls_compte_desat -> {
                 canviant = false
                 tincTapo = false
                 contrasenya = ""
                 adreca = ""
             }
             // Un Tapo que ha demanat el compte, no l'ha acceptat o parla TPAP: els camps es queden oberts, amb el que s'hi ha escrit
-            R.string.endolls_cal_compte, R.string.endolls_credencials, R.string.endolls_tpap -> if (!vm.teTapo) tincTapo = true
+            R.string.endolls_cal_compte, R.string.endolls_credencials, R.string.endolls_tpap -> if (vm.teTapo) canviant = true else tincTapo = true
         }
     }
 
+    // Amb Tapo que ja hi són, el compte es prova amb ells («Desa el compte»); sense, es desa en afegir-ne un
+    val desaAmbTapos = ambCamps && vm.endolls.any { it.tipus == TipusEndoll.TAPO }
     Targeta {
         TitolTargeta(stringResource(R.string.endolls_titol))
         OpcioAmbAjuda(stringResource(R.string.endolls_que_es), stringResource(R.string.endolls_nota)) {}
@@ -121,13 +154,28 @@ fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             )
-            Nota(stringResource(R.string.endolls_despres), Modifier.padding(top = 2.dp))
+            if (desaAmbTapos) {
+                Button(
+                    { vm.desaCompteTapo(correu, contrasenya) }, Modifier.fillMaxWidth(),
+                    enabled = correu.isNotBlank() && contrasenya.isNotBlank() && !vm.provantEndoll,
+                ) { Text(stringResource(R.string.endolls_desa_compte)) }
+                MissatgeEndolls(vm, missatge)
+            } else {
+                Nota(stringResource(R.string.endolls_despres), Modifier.padding(top = 2.dp))
+            }
             Row {
                 Enllac(stringResource(R.string.escaneig_cancella)) { canviant = false; tincTapo = false }
                 if (vm.teTapo) {
                     Spacer(Modifier.width(16.dp))
                     Enllac(stringResource(R.string.endolls_desconnecta)) { vm.desconnectaTapo(); canviant = false }
                 }
+            }
+        } else if (vm.teTapo && vm.tapoDemanaContrasenya) {
+            // Un Tapo no deixa entrar amb el compte desat: es diu en ambre, amb el botó per tornar-la a escriure
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.endolls_cal_contrasenya, config.tapoCorreu), Modifier.weight(1f), fontSize = 12.5.sp, color = DesconegutText)
+                Spacer(Modifier.width(8.dp))
+                Enllac(stringResource(R.string.endolls_escriu_contrasenya)) { canviant = true }
             }
         } else if (vm.teTapo) {
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,15 +231,8 @@ fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
                 Text(stringResource(R.string.endolls_afegeix))
             }
         }
-        if (vm.provantEndoll) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.endolls_provant), fontSize = 12.sp, color = Suau)
-        }
-        missatge?.let { m ->
-            val bo = m.id == R.string.endolls_afegit
-            Text(m.text(context), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = if (bo) Ok else DesconegutText)
-        }
+        // Amb el botó «Desa el compte», el missatge (i el «Provant…») surt al seu costat, a dalt; si no, aquí
+        if (!desaAmbTapos) MissatgeEndolls(vm, missatge)
         if (!primerCop) Nota(stringResource(R.string.endolls_es_desa_sol), Modifier.padding(top = 6.dp))
     }
 

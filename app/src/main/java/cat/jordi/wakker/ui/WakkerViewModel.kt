@@ -57,6 +57,9 @@ import cat.jordi.wakker.dades.PeriodeEndoll
 import cat.jordi.wakker.dades.PropostaMoure
 import cat.jordi.wakker.endolls.CredencialsDolentes
 import cat.jordi.wakker.endolls.TapoTpap
+import cat.jordi.wakker.endolls.TapoBloquejat
+import cat.jordi.wakker.endolls.Tpap
+import cat.jordi.wakker.endolls.TpapNoSuportat
 import cat.jordi.wakker.endolls.DescobrimentTapo
 import cat.jordi.wakker.endolls.EndollTrobat
 import cat.jordi.wakker.endolls.ErrorEndoll
@@ -64,6 +67,7 @@ import cat.jordi.wakker.endolls.Klap
 import cat.jordi.wakker.endolls.LecturaEndoll
 import cat.jordi.wakker.endolls.ShellyEndoll
 import cat.jordi.wakker.endolls.Tapo
+import cat.jordi.wakker.dades.TipusEndoll
 import cat.jordi.wakker.shelly.buscaEndollsShelly
 import kotlinx.coroutines.async
 import cat.jordi.wakker.shelly.Lectura
@@ -246,6 +250,9 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     var periodesEndoll by mutableStateOf<List<PeriodeEndoll>>(emptyList())
         private set
     var lecturesEndolls by mutableStateOf<Map<Long, LecturaEndoll>>(emptyMap())
+
+    /** Un Tapo demana tornar a escriure la contrasenya de Tapo ([Repositori.tapoDemanaContrasenya]). */
+    var tapoDemanaContrasenya by mutableStateOf(false)
         private set
 
     /** Només amb endolls (maqueta 20): el que ha gastat avui cada aparell amb endoll. */
@@ -455,7 +462,10 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
                     val l = lectura
                     if (endolls.isNotEmpty()) {
                         // Només amb endolls (maqueta 20) no hi ha cap Shelly per saber si s'és a casa: es proven, amb el retrocés
-                        if (l?.origen == Origen.LOCAL || config.modeEndolls) lecturesEndolls = repo.llegeixEndolls()
+                        if (l?.origen == Origen.LOCAL || config.modeEndolls) {
+                            lecturesEndolls = repo.llegeixEndolls()
+                            tapoDemanaContrasenya = repo.tapoDemanaContrasenya
+                        }
                         else if (l?.origen == Origen.NUVOL && volta % 4 == 0) lecturesEndolls = repo.llegeixEndolls(nomesNuvol = true)
                     }
                     volta++
@@ -469,6 +479,8 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     private var enCurs = 0
 
     private suspend fun sincronitzaAra() {
+        // El primer cop, primer el que ja hi ha al mòbil: la sincronització i els preus poden trigar més d'un minut
+        if (!carregat) refrescaAra()
         enCurs++
         sincronitzant = true
         // Amb try/finally, perquè la roda de dalt no es quedi girant si la cancel·lació arriba en qualsevol punt (1.1.3)
@@ -1363,24 +1375,34 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
             val shelly = withContext(Dispatchers.IO) { runCatching { ShellyEndoll(net).info() }.getOrNull() }
             val nou = !correu.isNullOrBlank() && !contrasenya.isNullOrBlank()
             val resum = if (nou) Klap.resumHex(correu!!.trim(), contrasenya!!) else config.tapoResum
+            // Per als Tapo de firmware 1.4 (TPAP): el sha1 de la contrasenya
+            val tpap = if (nou) Tpap.sha1Hex(contrasenya!!) else config.tapoTpap
             if (shelly == null && resum.isBlank()) {
                 provantEndoll = false
                 missatgeEndolls = TextRecurs(R.string.endolls_cal_compte)
                 return@launch
             }
             // Un Tapo: qui és i que mesuri (un P100 no té get_energy_usage)
+            var provat: Tapo? = null
             val r = if (shelly != null) Result.success(shelly) else withContext(Dispatchers.IO) {
-                runCatching { Tapo(net, Klap.deHex(resum)).let { t -> t.info().also { t.lectura() } } }
+                runCatching { provat = Tapo(net, Klap.deHex(resum), sha1Contrasenya = tpap.ifBlank { null }); provat!!.let { t -> t.info().also { t.lectura() } } }
             }
             provantEndoll = false
             r.onSuccess { info ->
                 // El compte de Tapo només es desa si l'ha acceptat un Tapo
-                if (shelly == null && resum != config.tapoResum) {
+                // El sha1 per a TPAP, només si un endoll ha acceptat aquest compte (no el de prova d'un endoll de fàbrica)
+                val verificat = provat?.compteVerificat == true
+                val tpapBo = if (nou && verificat) tpap else config.tapoTpap
+                val treuRebuig = verificat && config.tapoTpapRebutjat.isNotBlank()
+                if (shelly == null && (resum != config.tapoResum || tpapBo != config.tapoTpap || treuRebuig)) {
                     config.tapoResum = resum
-                    config.tapoCorreu = correu?.trim().orEmpty()
+                    if (nou) config.tapoCorreu = correu?.trim().orEmpty()
+                    config.tapoTpap = tpapBo
+                    if (verificat) config.tapoTpapRebutjat = ""
                     repo.oblidaSessionsEndolls()
                 }
                 if (shelly == null) teTapo = true
+                tapoDemanaContrasenya = repo.tapoDemanaContrasenya
                 withContext(Dispatchers.IO) { repo.afegeixEndoll(info) }
                 val avis = TextRecurs(R.string.endolls_afegit, info.nom.ifBlank { info.model })
                 missatgeEndolls = avis
@@ -1397,8 +1419,61 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
                 missatgeEndolls = when {
                     e is TapoTpap -> TextRecurs(R.string.endolls_tpap)
                     e is CredencialsDolentes || (e is ErrorEndoll && e.credencials) -> TextRecurs(R.string.endolls_credencials)
+                    e is TapoBloquejat -> TextRecurs(R.string.endolls_bloquejat)
+                    e is TpapNoSuportat -> TextRecurs(R.string.endolls_tpap_no_suportat)
                     e is ErrorEndoll && e.codi == -1002 -> TextRecurs(R.string.endolls_sense_mesura)
                     else -> TextRecurs(R.string.endolls_no_arribo, net)
+                }
+            }
+        }
+    }
+
+    /**
+     * Torna a escriure el compte de Tapo sense afegir cap endoll: es prova amb els Tapo que ja hi ha (el primer que respon) i,
+     * si l'accepta, es desa. És el que cal quan un Tapo demana tornar a escriure la contrasenya.
+     */
+    fun desaCompteTapo(correu: String, contrasenya: String) {
+        if (provantEndoll || correu.isBlank() || contrasenya.isBlank()) return
+        val tapos = endolls.filter { it.tipus == TipusEndoll.TAPO }
+        if (tapos.isEmpty()) return
+        viewModelScope.launch {
+            provantEndoll = true
+            missatgeEndolls = null
+            val resum = Klap.resumHex(correu.trim(), contrasenya)
+            val tpap = Tpap.sha1Hex(contrasenya)
+            var error: Throwable? = null
+            var acceptat = false
+            for (e in tapos) {
+                val t = Tapo(e.host, Klap.deHex(resum), macEsperada = e.mac, sha1Contrasenya = tpap)
+                val r = withContext(Dispatchers.IO) { runCatching { t.info() } }
+                if (r.isSuccess && t.compteVerificat) { acceptat = true; break }
+                // Un que no arriba: el següent. Un que diu que no (o s'ha bloquejat): no se'n proven més, per no bloquejar-los tots
+                error = r.exceptionOrNull() ?: CredencialsDolentes()
+                if (error is CredencialsDolentes || error is TapoBloquejat || (error is ErrorEndoll && (error as ErrorEndoll).credencials)) break
+            }
+            provantEndoll = false
+            if (acceptat) {
+                config.tapoResum = resum
+                config.tapoCorreu = correu.trim()
+                config.tapoTpap = tpap
+                config.tapoTpapRebutjat = ""
+                repo.oblidaSessionsEndolls()
+                tapoDemanaContrasenya = false
+                val avis = TextRecurs(R.string.endolls_compte_desat)
+                missatgeEndolls = avis
+                withContext(Dispatchers.IO) { runCatching { repo.sincronitzaEndolls(forca = true) } }
+                launch {
+                    delay(8_000)
+                    if (missatgeEndolls === avis) missatgeEndolls = null
+                }
+            } else {
+                val e = error
+                missatgeEndolls = when {
+                    e is TapoTpap -> TextRecurs(R.string.endolls_tpap)
+                    e is CredencialsDolentes || (e is ErrorEndoll && e.credencials) -> TextRecurs(R.string.endolls_credencials)
+                    e is TapoBloquejat -> TextRecurs(R.string.endolls_bloquejat)
+                    e is TpapNoSuportat -> TextRecurs(R.string.endolls_tpap_no_suportat)
+                    else -> TextRecurs(R.string.endolls_cap_tapo_respon)
                 }
             }
         }
@@ -1450,9 +1525,12 @@ class WakkerViewModel(app: Application, private val desat: SavedStateHandle) : A
     fun desconnectaTapo() {
         config.tapoResum = ""
         config.tapoCorreu = ""
+        config.tapoTpap = ""
+        config.tapoTpapRebutjat = ""
         repo.oblidaSessionsEndolls()
         lecturesEndolls = emptyMap()
         teTapo = false
+        tapoDemanaContrasenya = false
     }
 
     /** «Deixa'l on és»: la proposta de moure l'endoll no es torna a fer. */

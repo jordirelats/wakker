@@ -165,8 +165,9 @@ private fun FilaAparell(vm: WakkerViewModel, f: FilaRanquing, part: Double, nomL
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             val teEndoll = f.aparell != null && vm.endollDe.containsKey(f.aparell.id)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(f.nom.ifBlank { nomLinia }, Modifier.weight(1f, fill = false), fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
+            // Les etiquetes a sota del nom: al costat, amb lletra gran o un nom de línia llarg, el nom quedava en «Rent ap…»
+            Text(f.nom.ifBlank { nomLinia }, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
+            if (f.linia || teEndoll) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (f.linia) Etiqueta(nomLinia.ifBlank { stringResource(R.string.pinca2_xip) })
                 if (teEndoll) Etiqueta(stringResource(R.string.endoll_xip))
             }

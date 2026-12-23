@@ -113,6 +113,7 @@ fun PantallaAra(vm: WakkerViewModel) {
             vm.config.host.isNotBlank() -> LiniaEstat(stringResource(R.string.ara_no_arribo_shelly), Desconegut, Modifier.padding(start = 2.dp))
             else -> LiniaEstat(stringResource(R.string.ara_falta_clau), Desconegut, Modifier.padding(start = 2.dp))
         }
+        AvisContrasenyaTapo(vm)
         vm.versioNova?.let { v ->
             Targeta(color = PrimariFluix) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,9 +194,9 @@ fun PantallaAra(vm: WakkerViewModel) {
         // Les últimes 24 hores, suavitzades i a l'escala del dia
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Superficie, border = BorderStroke(1.dp, Vora)) {
             Column(Modifier.padding(start = 6.dp, end = 10.dp, top = 10.dp, bottom = 6.dp)) {
-                GraficaPotencia(vm.serie, teLinia, limit, suavitza = 5, escalaDades = true, marcaAra = true)
+                GraficaPotencia(vm.serie, teLinia, limit, suavitza = 5, escalaDades = true, marcaAra = true, carregant = !vm.carregat)
                 when {
-                    vm.serie.isEmpty() ->
+                    vm.serie.isEmpty() && vm.carregat ->
                         Nota(stringResource(if (l?.origen == Origen.NUVOL) R.string.ara_dades_nuvol else R.string.ara_dades_wifi), Modifier.padding(start = 8.dp))
                     vm.serie.any { it.aprox } -> Box(Modifier.padding(start = 8.dp)) { NotaAproximat(stringResource(R.string.ara_aproximat), vm.config.host.isNotBlank()) }
                 }
@@ -403,7 +404,7 @@ private fun EncesAraTargeta(vm: WakkerViewModel, wTotal: Double, va: Double, pf:
             }
             encesDelCanal(ara, 0, resta - sempre, vegades, vm.aparellsAEntrenar, vm.referencies, o?.neveraW).forEach { fila(it, alaLinia = false) }
         } else {
-            files += FilaAra(Icons.Outlined.QuestionMark, EstatIcona.CAL, stringResource(R.string.ara_sense_identificar), stringResource(R.string.ara_residu_sense_fons_text), resta)
+            files += FilaAra(Icons.Outlined.QuestionMark, EstatIcona.CAL, stringResource(R.string.ara_sense_identificar), stringResource(if (vm.carregat) R.string.ara_residu_sense_fons_text else R.string.grafiques_carregant), resta)
         }
         val ordenades = files.sortedByDescending { it.w }
         ordenades.forEachIndexed { i, f ->

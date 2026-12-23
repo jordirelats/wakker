@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import cat.jordi.wakker.R
+import cat.jordi.wakker.dades.potenciaSemblant
 import cat.jordi.wakker.dades.Aparell
 import cat.jordi.wakker.dades.Funcionament
 import cat.jordi.wakker.dades.Idioma
@@ -337,7 +338,8 @@ private fun TargetaSenseNom(vm: WakkerViewModel, x: VegadaSenseNom) {
     var triant by rememberSaveable { mutableStateOf(false) }
     val zona = ZoneId.systemDefault()
     val dia = Instant.ofEpochSecond(v.ts).atZone(zona).format(DateTimeFormatter.ofPattern(stringResource(R.string.format_dia_curt), Idioma.locale))
-    val suggerits = x.candidats.take(3)
+    val refs = if (v.canal == 1) vm.referenciesLinia else vm.referencies
+    val suggerits = x.candidats.filter { potenciaSemblant(v.w, it, refs[it.id]) }.take(3)
     // Si l'app l'hauria donada a un aparell i el seu endoll diu que no (maqueta 19), es diu
     val noEra = x.noEraEndoll?.let { " · " + stringResource(R.string.sense_nom_no_era_endoll, it.nom) }.orEmpty()
     TargetaPerFer(

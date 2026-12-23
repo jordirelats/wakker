@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cat.jordi.wakker.R
+import cat.jordi.wakker.dades.potenciaSemblant
 import cat.jordi.wakker.dades.AnalisiPic
 import cat.jordi.wakker.dades.AparellPic
 import cat.jordi.wakker.dades.DesconegutPic
@@ -191,13 +192,16 @@ private fun ElementDelPic(vm: WakkerViewModel, e: ElementPic, total: Double) {
                 }
                 Text(stringResource(R.string.pics_que_era), Modifier.padding(top = 2.dp), fontSize = 12.5.sp, color = Suau)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    e.suggerits.take(3).forEach { ap -> AssistChip(onClick = { vm.responVegada(e.vegada, ap.id) }, label = { Text(ap.nom) }) }
+                    val refs = if (e.vegada.canal == 1) vm.referenciesLinia else vm.referencies
+                    e.suggerits.filter { potenciaSemblant(e.vegada.w, it, refs[it.id]) }.take(3).forEach { ap -> AssistChip(onClick = { vm.responVegada(e.vegada, ap.id) }, label = { Text(ap.nom) }) }
                     AssistChip(onClick = { tots = true }, label = { Text(stringResource(R.string.tria_tots)) })
                 }
             }
             if (tots) {
                 TriaAparell(
-                    stringResource(R.string.pics_vegada, horaMinut(e.vegada.ts), durada(e.vegada.minuts)), e.suggerits.take(3), e.suggerits, vm.config.teLinia,
+                    stringResource(R.string.pics_vegada, horaMinut(e.vegada.ts), durada(e.vegada.minuts)),
+                    e.suggerits.filter { potenciaSemblant(e.vegada.w, it, (if (e.vegada.canal == 1) vm.referenciesLinia else vm.referencies)[it.id]) }.take(3),
+                    e.suggerits, vm.config.teLinia,
                     tria = { vm.responVegada(e.vegada, it.id) }, tanca = { tots = false },
                     // Un aparell nou d'una vegada de la pinça 2 és de la pinça 2
                     nou = { vm.responVegada(e.vegada, null, it.copy(linia = e.vegada.canal == 1)) },

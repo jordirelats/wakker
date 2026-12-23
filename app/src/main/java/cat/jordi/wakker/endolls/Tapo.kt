@@ -32,8 +32,24 @@ import javax.crypto.spec.SecretKeySpec
  *   seqüència que puja a cada petició. La sessió va amb la galeta `TP_SESSIONID` i caduca al cap d'un dia.
  * - Només funciona a casa: els Tapo no tenen cap núvol públic.
  */
-class Tapo(val host: String, private val resum: ByteArray, private val tempsMs: Int = 2500, private val macEsperada: String = "") : LectorEndoll {
-    private var sessio: SessioKlap? = null
+class Tapo(
+    val host: String, private val resum: ByteArray, private val tempsMs: Int = 2500, private val macEsperada: String = "",
+    /** El sha1 de la contrasenya del compte de Tapo, per als endolls que parlen TPAP ([Tpap]); null si l'app encara no el té. */
+    private val sha1Contrasenya: String? = null,
+    /** Quan un endoll TPAP rebutja la contrasenya (o s'ha bloquejat): per no tornar-la a provar amb l'app tancada. */
+    private val quanRebutjada: ((String) -> Unit)? = null,
+) : LectorEndoll {
+    private var sessio: SessioTapo? = null
+
+    /** L'endoll ha respost 403 a KLAP: parla TPAP, i les sessions següents ja hi van directament. */
+    @Volatile
+    var tpap = false
+        private set
+
+    /** L'endoll ha acceptat el compte de l'usuari (no el de prova de TP-Link ni el buit d'un endoll de fàbrica). */
+    @Volatile
+    var compteVerificat = false
+        private set
 
     /** L'endoll ha dit que no sap un mètode (la potència de 5 minuts): per no tornar-l'hi a demanar. */
     @Volatile
@@ -101,13 +117,13 @@ class Tapo(val host: String, private val resum: ByteArray, private val tempsMs: 
     private fun crida(metode: String, params: JSONObject? = null): JSONObject {
         var intents = 0
         while (true) {
-            val s = sessio?.takeIf { !it.caducada } ?: Klap.obre(host, resum, tempsMs).also { comprovaMac(it); sessio = it }
+            val s = sessio?.takeIf { !it.caducada } ?: obreSessio().also { comprovaMac(it); sessio = it }
             try {
                 val resposta = s.peticio(metode, params)
                 val codi = resposta.optInt("error_code", 0)
                 if (codi == 0) return resposta.optJSONObject("result") ?: throw IOException("L'endoll $host respon sense resultat a $metode")
                 // La sessió s'ha acabat: una de nova, un sol cop
-                if (codi == 9999 && intents++ == 0) { sessio = null; continue }
+                if ((codi == 9999 || codi == -2402) && intents++ == 0) { sessio = null; continue }
                 throw ErrorEndoll(codi, "L'endoll $host respon $codi a $metode")
             } catch (e: SessioTancada) {
                 if (intents++ == 0) { sessio = null; continue }
@@ -116,11 +132,36 @@ class Tapo(val host: String, private val resum: ByteArray, private val tempsMs: 
         }
     }
 
+    /** Una sessió nova: KLAP, o TPAP si l'endoll ha dit que no vol KLAP (firmware 1.4 sense la compatibilitat amb tercers). */
+    private fun obreSessio(): SessioTapo {
+        if (!tpap) {
+            try {
+                return Klap.obre(host, resum, tempsMs).also { compteVerificat = it.resumPropi }
+            } catch (_: TapoTpap) {
+                tpap = true
+            }
+        }
+        val sha1 = sha1Contrasenya?.takeIf { it.isNotBlank() } ?: throw TapoTpap()
+        return try {
+            Tpap.obre(host, sha1, tempsMs).also { compteVerificat = true }
+        } catch (e: NoParlaTpap) {
+            // L'usuari ha tornat a activar la compatibilitat amb tercers: la propera vegada, KLAP
+            tpap = false
+            throw e
+        } catch (e: CredencialsDolentes) {
+            quanRebutjada?.invoke(sha1)
+            throw e
+        } catch (e: TapoBloquejat) {
+            quanRebutjada?.invoke(sha1)
+            throw e
+        }
+    }
+
     /**
      * A cada sessió nova, que l'endoll sigui el que es va afegir (per la MAC): amb DHCP, dos endolls es poden intercanviar
      * l'adreça i les dades del rentaplats anirien a la tele. Com la comprovació del Shelly de casa (1.1.3).
      */
-    private fun comprovaMac(s: SessioKlap) {
+    private fun comprovaMac(s: SessioTapo) {
         if (macEsperada.isBlank()) return
         val r = s.peticio("get_device_info", null).optJSONObject("result") ?: return
         val mac = normalitzaMacEndoll(r.optString("mac"))
@@ -141,9 +182,25 @@ class CredencialsDolentes : IOException("El resum del compte no és el de l'endo
 
 /**
  * Un Tapo de firmware 1.4 o més nou (des de l'octubre del 2025) amb la «Compatibilitat amb tercers» apagada a l'app de Tapo:
- * parla TPAP (SPAKE2+) en lloc de KLAP i al handshake1 respon 403 (1.4.1). Amb l'opció encesa torna a parlar KLAP.
+ * parla TPAP (SPAKE2+) en lloc de KLAP i al handshake1 respon 403. Des de la 1.5.0 l'app hi parla ([Tpap]), però li cal el
+ * sha1 de la contrasenya, que no es pot treure del resum de KLAP: aquest error vol dir que cal tornar-la a escriure.
  */
-class TapoTpap : IOException("L'endoll parla TPAP: cal la compatibilitat amb tercers a l'app de Tapo")
+class TapoTpap : IOException("L'endoll parla TPAP: cal tornar a escriure la contrasenya de Tapo")
+
+/** Una sessió oberta amb un Tapo, sigui KLAP o TPAP. */
+interface SessioTapo {
+    val caducada: Boolean
+    fun peticio(metode: String, params: JSONObject?): JSONObject
+}
+
+/** El cos d'una petició a un Tapo, igual per a KLAP i TPAP. */
+internal fun cosPeticio(metode: String, params: JSONObject?): JSONObject {
+    val cos = JSONObject().put("method", metode).put("request_time_milis", System.currentTimeMillis()).put("terminal_uuid", TERMINAL_TAPO)
+    if (params != null) cos.put("params", params)
+    return cos
+}
+
+private val TERMINAL_TAPO = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
 
 /**
  * El que l'app necessita d'un endoll, sigui de la marca que sigui: qui és, què marca ara i, si en guarda, l'historial.
@@ -246,7 +303,7 @@ object Klap {
         if (c2.responseCode != 200) throw IOException("L'endoll $host respon ${c2.responseCode} al handshake2")
         // Un TIMEOUT massa curt (o absent) no val: un dia, com python-kasa; el rellotge és el monòton, que un canvi d'hora no mou
         if (durada <= 20 * 60) durada = 86400
-        return SessioKlap(host, galeta, local, remot, valid, monoton() + durada - 20 * 60, tempsMs)
+        return SessioKlap(host, galeta, local, remot, valid, monoton() + durada - 20 * 60, tempsMs).also { it.resumPropi = valid === resum }
     }
 
     internal fun post(url: String, cos: ByteArray, galeta: String?, tempsMs: Int): HttpURLConnection {
@@ -285,7 +342,7 @@ object Klap {
 class SessioKlap internal constructor(
     private val host: String, private val galeta: String?, local: ByteArray, remot: ByteArray, resum: ByteArray,
     private val caducaTs: Long, private val tempsMs: Int,
-) {
+) : SessioTapo {
     private val clau: ByteArray
     private val iv: ByteArray
     private val signatura: ByteArray
@@ -300,7 +357,10 @@ class SessioKlap internal constructor(
         signatura = sha256("ldk".toByteArray(), local, remot, resum).copyOfRange(0, 28)
     }
 
-    val caducada get() = Klap.monoton() >= caducaTs
+    override val caducada get() = Klap.monoton() >= caducaTs
+
+    /** L'endoll ha acceptat el resum de l'usuari, i no el del compte de prova ni el buit. */
+    internal var resumPropi = false
 
     private fun ivDe(seq: Int) = IvParameterSpec(iv + java.nio.ByteBuffer.allocate(4).putInt(seq).array())
 
@@ -328,10 +388,8 @@ class SessioKlap internal constructor(
         }
     }
 
-    fun peticio(metode: String, params: JSONObject?): JSONObject {
-        val cos = JSONObject().put("method", metode).put("request_time_milis", System.currentTimeMillis()).put("terminal_uuid", TERMINAL)
-        if (params != null) cos.put("params", params)
-        val (xifrat, s) = xifra(cos.toString())
+    override fun peticio(metode: String, params: JSONObject?): JSONObject {
+        val (xifrat, s) = xifra(cosPeticio(metode, params).toString())
         val c = Klap.post("http://$host/app/request?seq=$s", xifrat, galeta, tempsMs)
         val resposta = Klap.llegeixCos(c, 1024 * 1024)
         if (c.responseCode == 403) throw SessioTancada()
@@ -343,9 +401,6 @@ class SessioKlap internal constructor(
         }
     }
 
-    companion object {
-        private val TERMINAL = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
-    }
 }
 
 /**

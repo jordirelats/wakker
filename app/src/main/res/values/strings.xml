@@ -1277,7 +1277,7 @@
     <string name="endolls_titol">Endolls amb mesura</string>
     <string name="endolls_nota">Un endoll amb mesura posat a un aparell (un TP-Link Tapo P110 o P115, o un Shelly Plug S) diu a Wakker quan és encès i quant gasta: l\'aparell s\'aprèn sol, sense preguntar-te res. Els Tapo només funcionen a casa; els Shelly, també pel núvol de Shelly.</string>
     <string name="endolls_cal_compte">Per a un Tapo cal el compte de Tapo: escriu-ne el correu i la contrasenya.</string>
-    <string name="endolls_compte_nota">Un Tapo demana el correu i la contrasenya del compte de Tapo. Wakker en desa només una empremta (un hash), no la contrasenya; amb l\'empremta es pot parlar amb els teus Tapo a casa, així que guarda la còpia de seguretat en un lloc privat. A l\'app de Tapo cal tenir activada la «Compatibilitat amb tercers» (Jo → Serveis de tercers).</string>
+    <string name="endolls_compte_nota">Un Tapo demana el correu i la contrasenya del compte de Tapo. Wakker no desa la contrasenya, només dues empremtes (hash) que en surten; amb les empremtes es pot parlar amb els teus Tapo a casa, així que guarda la còpia de seguretat en un lloc privat.</string>
     <!-- %1$s: el correu del compte -->
     <string name="endolls_compte_connectat">Compte de Tapo connectat: %1$s</string>
     <string name="endolls_correu">Correu del compte de Tapo</string>
@@ -1292,7 +1292,7 @@
     <string name="endolls_provant">Parlant amb l\'endoll…</string>
     <!-- %1$s: l'adreça -->
     <string name="endolls_no_arribo">No arribo a l\'endoll a %1$s</string>
-    <string name="endolls_credencials">L\'endoll no accepta aquest correu i contrasenya. Comprova\'ls a l\'app de Tapo, i que hi tinguis activada la compatibilitat amb tercers.</string>
+    <string name="endolls_credencials">L\'endoll no accepta aquest correu i contrasenya. Comprova\'ls a l\'app de Tapo. Compte: després de massa intents dolents, l\'endoll es bloqueja una estona.</string>
     <!-- %1$s: el nom de l'endoll -->
     <string name="endolls_afegit">Endoll «%1$s» afegit</string>
     <string name="endolls_a_quin">A quin aparell?</string>
@@ -1477,5 +1477,14 @@
     <string name="tria_quin">Quin aparell?</string>
     <string name="tria_nou_text_curt">el tipus i el nom</string>
     <string name="tria_afegeix_curt">Afegeix-lo</string>
-    <string name="endolls_tpap">Aquest Tapo té el firmware nou (1.4 o més) i només deixa entrar Wakker si ho permets. A l\'app de Tapo: Jo → Serveis de tercers → activa «Compatibilitat amb tercers». Espera mig minut i torna-ho a provar.</string>
+    <string name="endolls_tpap">Aquest Tapo té el firmware nou i Wakker hi ha d\'entrar d\'una altra manera: torna a escriure la contrasenya del compte de Tapo i prem «Afegeix».</string>
+    <string name="endolls_bloquejat">L\'endoll s\'ha bloquejat després de massa intents amb una contrasenya dolenta. Espera mitja hora i torna-ho a provar amb la bona.</string>
+    <string name="endolls_tpap_no_suportat">Aquest Tapo demana entrar d\'una manera que Wakker encara no sap. A l\'app de Tapo, Jo → Serveis de tercers → activa «Compatibilitat amb tercers», espera mig minut i torna-ho a provar.</string>
+    <string name="endolls_avis_contrasenya">Un endoll Tapo no deixa entrar Wakker: torna a escriure la contrasenya de Tapo.</string>
+    <string name="endolls_cal_contrasenya">Un Tapo demana tornar a escriure la contrasenya de %1$s.</string>
+    <string name="endolls_escriu_contrasenya">Escriu-la</string>
+    <string name="grafiques_carregant">Carregant…</string>
+    <string name="endolls_desa_compte">Desa el compte</string>
+    <string name="endolls_compte_desat">Compte de Tapo desat: els endolls ja hi tornen a entrar.</string>
+    <string name="endolls_cap_tapo_respon">Cap Tapo no respon ara: prova-ho a casa, amb els endolls connectats.</string>
 </resources>

@@ -1062,7 +1062,7 @@
     <string name="endolls_titol">Stekkers met meting</string>
     <string name="endolls_nota">Een stekker met meting aan een apparaat (een TP-Link Tapo P110 of P115, of een Shelly Plug S) vertelt Wakker wanneer het aanstaat en hoeveel het verbruikt: het apparaat leert zichzelf aan, zonder je iets te vragen. Tapo werkt alleen thuis; Shelly ook via de Shelly-cloud.</string>
     <string name="endolls_cal_compte">Voor een Tapo is het Tapo-account nodig: vul het e-mailadres en het wachtwoord in.</string>
-    <string name="endolls_compte_nota">Een Tapo vraagt om het e-mailadres en wachtwoord van je Tapo-account. Wakker bewaart er alleen een vingerafdruk (een hash) van, niet het wachtwoord; met die vingerafdruk kun je thuis met je Tapo\'s praten, dus bewaar de back-up op een privéplek. In de Tapo-app moet «Compatibiliteit met derden» aanstaan (in je profiel, Tapo Lab).</string>
+    <string name="endolls_compte_nota">Een Tapo vraagt om het e-mailadres en wachtwoord van je Tapo-account. Wakker bewaart er alleen een vingerafdruk (een hash) van, niet het wachtwoord; met die vingerafdruk kun je thuis met je Tapo\'s praten, dus bewaar de back-up op een privéplek. In de Tapo-app moet «Compatibiliteit met derden» aanstaan (Ik → Diensten van derden).</string>
     <!-- %1$s: el correu del compte -->
     <string name="endolls_compte_connectat">Tapo-account gekoppeld: %1$s</string>
     <string name="endolls_correu">E-mail van het Tapo-account</string>

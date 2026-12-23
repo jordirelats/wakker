@@ -1277,7 +1277,7 @@
     <string name="endolls_titol">Endolls amb mesura</string>
     <string name="endolls_nota">Un endoll amb mesura posat a un aparell (un TP-Link Tapo P110 o P115, o un Shelly Plug S) diu a Wakker quan és encès i quant gasta: l\'aparell s\'aprèn sol, sense preguntar-te res. Els Tapo només funcionen a casa; els Shelly, també pel núvol de Shelly.</string>
     <string name="endolls_cal_compte">Per a un Tapo cal el compte de Tapo: escriu-ne el correu i la contrasenya.</string>
-    <string name="endolls_compte_nota">Un Tapo demana el correu i la contrasenya del compte de Tapo. Wakker en desa només una empremta (un hash), no la contrasenya; amb l\'empremta es pot parlar amb els teus Tapo a casa, així que guarda la còpia de seguretat en un lloc privat. A l\'app de Tapo cal tenir activada la compatibilitat amb tercers (al teu perfil, Tapo Lab).</string>
+    <string name="endolls_compte_nota">Un Tapo demana el correu i la contrasenya del compte de Tapo. Wakker en desa només una empremta (un hash), no la contrasenya; amb l\'empremta es pot parlar amb els teus Tapo a casa, així que guarda la còpia de seguretat en un lloc privat. A l\'app de Tapo cal tenir activada la «Compatibilitat amb tercers» (Jo → Serveis de tercers).</string>
     <!-- %1$s: el correu del compte -->
     <string name="endolls_compte_connectat">Compte de Tapo connectat: %1$s</string>
     <string name="endolls_correu">Correu del compte de Tapo</string>

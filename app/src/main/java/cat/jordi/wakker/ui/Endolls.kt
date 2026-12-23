@@ -95,10 +95,15 @@ fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
     }
     // Quan un endoll s'ha afegit, el formulari del compte es tanca i la contrasenya s'oblida; si ha fallat, es queda per tornar-ho a provar
     LaunchedEffect(missatge) {
-        if (missatge?.id == R.string.endolls_afegit) {
-            canviant = false
-            tincTapo = false
-            contrasenya = ""
+        when (missatge?.id) {
+            R.string.endolls_afegit -> {
+                canviant = false
+                tincTapo = false
+                contrasenya = ""
+                adreca = ""
+            }
+            // Un Tapo que ha demanat el compte, no l'ha acceptat o parla TPAP: els camps es queden oberts, amb el que s'hi ha escrit
+            R.string.endolls_cal_compte, R.string.endolls_credencials, R.string.endolls_tpap -> if (!vm.teTapo) tincTapo = true
         }
     }
 
@@ -171,10 +176,10 @@ fun TargetaEndolls(vm: WakkerViewModel, primerCop: Boolean = false) {
                 adreca, { adreca = it }, Modifier.weight(1f), label = { Text(stringResource(R.string.endolls_adreca)) },
                 placeholder = { Text("192.168.1.50") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (adreca.isNotBlank() && !vm.provantEndoll) { afegeix(adreca); adreca = "" } }),
+                keyboardActions = KeyboardActions(onDone = { if (adreca.isNotBlank() && !vm.provantEndoll) { afegeix(adreca) } }),
             )
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { afegeix(adreca); adreca = "" }, enabled = adreca.isNotBlank() && !vm.provantEndoll) {
+            OutlinedButton(onClick = { afegeix(adreca) }, enabled = adreca.isNotBlank() && !vm.provantEndoll) {
                 Text(stringResource(R.string.endolls_afegeix))
             }
         }
